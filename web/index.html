@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>DBaaS Local</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f0eff5;
+  --sidebar:#c8cfe8;
+  --surface:#ffffff;
+  --surface2:#f5f4f9;
+  --panel-head:#c8cfe8;
+  --ink:#1a1b1e;
+  --ink2:#3a3b40;
+  --muted:#6e6f76;
+  --line:#e0dfe8;
+  --line2:#d0cfe0;
+  --accent:#3d6bc7;
+  --accent-soft:#e4eaf7;
+  --maria:#c0765b;
+  --postgres:#336791;
+  --mint-bg:#e6f9f0;--mint-fg:#1a7a48;--mint-dot:#22c073;
+  --stop-bg:#ededed;--stop-fg:#4a4a4a;--stop-dot:#999;
+  --danger-bg:#fae3df;--danger-fg:#7d2118;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--ink);font-size:14px;min-height:100vh;display:flex}
+.app{display:flex;min-height:100vh;width:100%}
+
+/* ── Sidebar ── */
+.sidebar{
+  width:180px;flex:none;background:var(--sidebar);
+  display:flex;flex-direction:column;gap:4px;
+  padding:18px 12px;position:sticky;top:0;height:100vh;
+}
+.brand{
+  display:flex;align-items:center;justify-content:center;
+  width:40px;height:40px;background:var(--ink);border-radius:10px;
+  color:#fff;font-size:15px;font-weight:700;letter-spacing:-.5px;
+  margin-bottom:20px;
+}
+.nav-item{
+  display:block;padding:9px 12px;border-radius:8px;
+  font-size:13px;font-weight:500;color:var(--ink2);
+  text-decoration:none;cursor:pointer;
+  transition:background .12s,color .12s;
+}
+.nav-item:hover{background:rgba(0,0,0,.07);color:var(--ink)}
+.nav-item.active{background:var(--ink);color:#fff;font-weight:600}
+
+/* ── Main ── */
+.main{flex:1;background:var(--surface);overflow-x:hidden;position:relative}
+.view{display:none;padding:32px 36px 60px}
+.view.active{display:block}
+.page-title{font-size:30px;font-weight:700;letter-spacing:-.03em;margin-bottom:22px}
+
+/* ── Stats ── */
+.stats{display:flex;gap:14px;margin-bottom:22px}
+.stat-card{border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-width:150px}
+.stat-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.stat-value{font-size:32px;font-weight:700;letter-spacing:-.04em;margin-top:4px;line-height:1}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:3px}
+
+/* ── Panel ── */
+.panel{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.panel-head{
+  background:var(--panel-head);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:13px 18px;
+}
+.panel-title{font-size:15px;font-weight:700}
+
+/* ── Table ── */
+.table-head{
+  display:grid;
+  grid-template-columns:2.5fr 1fr 1fr 1.2fr 140px;
+  gap:10px;padding:10px 18px;
+  background:var(--surface);border-bottom:1px solid var(--line);
+  font-size:11px;font-weight:600;text-transform:uppercase;
+  letter-spacing:.07em;color:var(--muted);
+}
+.table-row{
+  display:grid;
+  grid-template-columns:2.5fr 1fr 1fr 1.2fr 140px;
+  gap:10px;align-items:center;
+  padding:13px 18px;border-bottom:1px solid var(--line);
+  transition:background .1s;
+}
+.table-row:last-child{border-bottom:none}
+.table-row:hover{background:var(--surface2)}
+.table-empty{padding:32px 18px;text-align:center;color:var(--muted);font-size:13px}
+
+/* instance cell */
+.inst-cell{display:flex;align-items:center;gap:10px}
+.eng-badge{
+  width:34px;height:34px;border-radius:8px;
+  display:grid;place-items:center;
+  font-size:14px;font-weight:700;color:#fff;flex:none;
+}
+.badge-m{background:var(--maria)}
+.badge-p{background:var(--postgres)}
+.inst-name{font-weight:700;font-size:13px}
+.inst-id{font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-top:1px}
+
+/* status pill */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.pill-dot{width:7px;height:7px;border-radius:50%;flex:none}
+.pill-run{background:var(--mint-bg);color:var(--mint-fg)}
+.pill-run .pill-dot{background:var(--mint-dot)}
+.pill-stop{background:var(--stop-bg);color:var(--stop-fg)}
+.pill-stop .pill-dot{background:var(--stop-dot)}
+.pill-unk{background:#f0eff5;color:var(--muted)}
+.pill-unk .pill-dot{background:#ccc}
+
+/* conn cell */
+.conn{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--ink2);line-height:1.6}
+.conn .port{color:var(--muted)}
+
+/* action buttons */
+.actions{display:flex;gap:6px;justify-content:flex-end}
+.icon-btn{
+  width:32px;height:32px;border:1px solid var(--line2);
+  background:var(--surface);border-radius:8px;
+  display:grid;place-items:center;cursor:pointer;
+  font-size:14px;color:var(--ink2);
+  transition:background .12s,color .12s,border-color .12s;
+}
+.icon-btn:hover{background:var(--surface2);color:var(--ink)}
+.icon-btn.danger:hover{background:var(--danger-bg);color:var(--danger-fg);border-color:rgba(199,74,56,.3)}
+.icon-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* primary btn */
+.btn{padding:8px 16px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:background .12s,transform .06s}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--ink);color:#fff}
+.btn-primary:hover{background:#000}
+.btn-secondary{background:var(--surface);color:var(--ink);border:1px solid var(--line2)}
+.btn-secondary:hover{background:var(--surface2)}
+.btn-accent{background:var(--accent);color:#fff}
+.btn-accent:hover{background:#2d5ab5}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* ── CREATE FORM ── */
+.form-panel{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:20px}
+.form-panel-head{background:var(--panel-head);padding:13px 18px}
+.form-panel-head h2{font-size:14px;font-weight:700}
+.form-body{padding:20px 18px 4px}
+.sec-label{font-size:12px;font-weight:600;color:var(--ink2);margin-bottom:12px}
+
+/* engine picker */
+.engine-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.engine-card{
+  display:flex;align-items:center;gap:12px;
+  border:2px solid var(--line2);border-radius:9px;
+  padding:12px 14px;cursor:pointer;background:var(--surface);
+  transition:border-color .13s,background .13s;
+}
+.engine-card.selected{border-color:var(--accent);background:var(--accent-soft)}
+.engine-card .e-name{font-size:14px;font-weight:700}
+.engine-radio{
+  margin-left:auto;width:18px;height:18px;border-radius:50%;
+  border:2px solid var(--line2);display:grid;place-items:center;flex:none;
+}
+.engine-card.selected .engine-radio{background:var(--accent);border-color:var(--accent)}
+.engine-card.selected .engine-radio::after{content:'';width:7px;height:7px;border-radius:50%;background:#fff}
+
+/* fields */
+.fields-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;font-weight:600;color:var(--ink2)}
+.field .hint{font-size:11px;color:var(--muted)}
+.input{
+  appearance:none;border:1px solid var(--line2);border-radius:8px;
+  padding:10px 12px;font:inherit;font-size:13px;
+  color:var(--ink);background:var(--surface);outline:none;
+  transition:border-color .13s,box-shadow .13s;
+}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(61,107,199,.12)}
+.input::placeholder{color:var(--muted)}
+
+/* dropzone */
+.dropzone{
+  border:2px dashed var(--line2);border-radius:9px;
+  padding:18px 14px;text-align:center;
+  background:var(--surface2);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:13px;color:var(--muted);
+  transition:border-color .13s,background .13s;
+}
+.dropzone:hover{border-color:var(--accent);background:var(--accent-soft)}
+.dropzone.has-file{border-color:var(--mint-dot);background:var(--mint-bg);color:var(--mint-fg)}
+
+/* form footer */
+.form-foot{
+  border-top:1px solid var(--line);padding:12px 18px;
+  background:var(--panel-head);display:flex;justify-content:flex-end;gap:10px;
+}
+
+/* progress */
+.progress-wrap{padding:18px 18px 0;display:none}
+.progress-bar-track{width:100%;height:6px;background:rgba(0,0,0,.08);border-radius:6px;overflow:hidden;margin-bottom:6px}
+.progress-bar-fill{height:100%;width:0%;background:var(--accent);border-radius:6px;transition:width .4s ease}
+.progress-label{font-size:12px;color:var(--muted);margin-bottom:14px}
+
+/* credentials panel */
+.creds-panel{border:1px solid var(--line);border-radius:10px;overflow:hidden;display:none}
+.creds-panel.visible{display:block}
+.creds-head{
+  background:var(--panel-head);padding:14px 18px;
+  display:flex;align-items:center;gap:12px;
+}
+.creds-head-info .c-title{font-size:15px;font-weight:700}
+.creds-head-info .c-sub{font-size:12px;color:var(--muted)}
+.creds-note{font-size:11px;color:var(--muted);margin-left:auto;font-style:italic;max-width:200px;text-align:right;line-height:1.4}
+.creds-body{padding:0 18px}
+.cred-row{
+  display:grid;grid-template-columns:100px 1fr auto;
+  gap:12px;align-items:center;
+  padding:11px 0;border-bottom:1px solid var(--line);
+}
+.cred-row:last-child{border-bottom:none}
+.cred-label{font-size:12px;font-weight:600;color:var(--muted)}
+.cred-value{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:var(--ink);word-break:break-all}
+.copy-btn{
+  border:1px solid var(--line2);background:var(--surface2);
+  padding:5px 10px;border-radius:6px;font:inherit;font-size:12px;
+  font-weight:600;color:var(--ink2);cursor:pointer;
+  transition:background .12s;white-space:nowrap;
+}
+.copy-btn:hover{background:var(--surface)}
+.copy-btn.done{color:var(--mint-fg);background:var(--mint-bg);border-color:rgba(34,192,115,.3)}
+.creds-foot{border-top:1px solid var(--line);padding:12px 18px;background:var(--panel-head);display:flex;justify-content:flex-end}
+
+/* ── LOGS ── */
+.terminal{
+  background:#0d0d0d;padding:18px 20px;min-height:300px;max-height:70vh;
+  font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.7;
+  overflow-y:auto;
+}
+.t-ts{color:#22c55e;font-weight:600}
+.t-msg{color:#d4d4d4}
+.t-cursor{
+  display:inline-block;width:8px;height:14px;
+  background:#22c55e;margin-left:2px;
+  animation:blink 1s step-end infinite;vertical-align:text-bottom;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* ── Modal overlay (for credentials on dashboard) ── */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.45);
+  display:none;align-items:center;justify-content:center;z-index:100;
+}
+.modal-overlay.open{display:flex}
+.modal-box{
+  background:var(--surface);border-radius:12px;width:90%;max-width:480px;
+  border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.2);
+  overflow:hidden;
+}
+.modal-head{background:var(--panel-head);padding:14px 18px;display:flex;align-items:center;gap:12px}
+.modal-title{font-size:15px;font-weight:700}
+.modal-close{margin-left:auto;background:none;border:none;font-size:18px;cursor:pointer;color:var(--muted);line-height:1}
+.modal-close:hover{color:var(--ink)}
+
+/* ── Confirm dialog ── */
+.confirm-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.45);
+  display:none;align-items:center;justify-content:center;z-index:200;
+}
+.confirm-overlay.open{display:flex}
+.confirm-box{
+  background:var(--surface);border-radius:12px;width:90%;max-width:380px;
+  padding:24px;border:1px solid var(--line);
+  box-shadow:0 20px 60px rgba(0,0,0,.2);
+}
+.confirm-box h3{font-size:16px;font-weight:700;margin-bottom:8px}
+.confirm-box p{font-size:13px;color:var(--muted);margin-bottom:20px;line-height:1.5}
+.confirm-actions{display:flex;gap:10px;justify-content:flex-end}
+.btn-danger{background:#c73838;color:#fff}
+.btn-danger:hover{background:#a02828}
+
+/* ── Toast ── */
+.toast-wrap{position:fixed;bottom:24px;right:24px;display:flex;flex-direction:column;gap:10px;z-index:300}
+.toast{
+  background:var(--ink);color:#fff;border-radius:8px;
+  padding:12px 16px;font-size:13px;font-weight:500;
+  max-width:320px;line-height:1.4;
+  animation:toastIn .25s ease;
+}
+.toast.ok{background:#1a7a48}
+.toast.err{background:#7d2118}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="brand">DB</div>
+  <a class="nav-item active" onclick="switchView('instances',this)">Instancias</a>
+  <a class="nav-item" onclick="switchView('create',this)">Crear Instancia</a>
+  <a class="nav-item" onclick="switchView('logs',this)">Logs</a>
+</aside>
+
+<main class="main">
+
+  <!-- ══════════════════════════════════════
+       VIEW: INSTANCIAS
+  ══════════════════════════════════════ -->
+  <div id="view-instances" class="view active">
+    <h1 class="page-title">Instancias</h1>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-label">Total instancias</div>
+        <div class="stat-value" id="stat-total">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Running</div>
+        <div class="stat-value" id="stat-running">—</div>
+        <div class="stat-sub" id="stat-running-sub"></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Stopped</div>
+        <div class="stat-value" id="stat-stopped">—</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Instancias — DB</span>
+        <button class="btn btn-primary" onclick="switchView('create', document.querySelectorAll('.nav-item')[1])">+ Crear</button>
+      </div>
+      <div class="table-head">
+        <span>Instancia</span>
+        <span>Estado</span>
+        <span>Motor</span>
+        <span>IP / Puerto</span>
+        <span style="text-align:right">Acciones</span>
+      </div>
+      <div id="instances-body">
+        <div class="table-empty">Cargando instancias...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       VIEW: CREAR INSTANCIA
+  ══════════════════════════════════════ -->
+  <div id="view-create" class="view">
+    <h1 class="page-title">Crear nueva instancia</h1>
+
+    <div class="form-panel">
+      <div class="form-panel-head"><h2>Configuración</h2></div>
+      <div class="form-body">
+
+        <div class="sec-label">Motor de base de datos</div>
+        <div class="engine-grid">
+          <div class="engine-card selected" id="eng-mariadb" onclick="selectEngine('mariadb')">
+            <div class="eng-badge badge-m">M</div>
+            <div class="e-name">MariaDB</div>
+            <div class="engine-radio"></div>
+          </div>
+          <div class="engine-card" id="eng-postgresql" onclick="selectEngine('postgresql')">
+            <div class="eng-badge badge-p">P</div>
+            <div class="e-name">PostgreSQL</div>
+            <div class="engine-radio"></div>
+          </div>
+        </div>
+
+        <div class="fields-row">
+          <div class="field">
+            <label>Nombre de la instancia</label>
+            <input class="input" id="f-dbname" type="text" placeholder="ej. prod_ventas" autocomplete="off"/>
+          </div>
+          <div class="field">
+            <label>Usuario</label>
+            <span class="hint">Se otorgan todos los privilegios sobre la BD</span>
+            <input class="input" id="f-dbuser" type="text" placeholder="ej. app_user" autocomplete="off"/>
+          </div>
+        </div>
+
+        <div class="fields-row" style="grid-template-columns:1fr 1fr;margin-bottom:20px">
+          <div class="field">
+            <label>Archivo .sql inicial</label>
+            <span class="hint">Opcional — se ejecuta al crear la BD</span>
+            <div class="dropzone" id="dropzone" onclick="document.getElementById('f-sql').click()" style="margin-top:6px">
+              📁 <span id="dropzone-label">Seleccionar .sql</span>
+              <input type="file" id="f-sql" accept=".sql" style="display:none" onchange="onSQLFile(this)"/>
+            </div>
+          </div>
+          <div class="field" style="justify-content:flex-end">
+            <div style="background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:14px 16px;font-size:12px;color:var(--muted);line-height:1.6">
+              <strong style="color:var(--ink2)">Contraseña</strong><br>
+              Se genera automáticamente (16 chars, segura).<br>
+              Aparecerá en las credenciales al finalizar.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Progress (hidden until submit) -->
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-bar-track"><div class="progress-bar-fill" id="progress-fill"></div></div>
+        <div class="progress-label" id="progress-label">Iniciando...</div>
+      </div>
+
+      <div class="form-foot">
+        <button class="btn btn-secondary" onclick="switchView('instances', document.querySelectorAll('.nav-item')[0])">Cancelar</button>
+        <button class="btn btn-primary" id="btn-create" onclick="submitCreate()">Crear instancia</button>
+      </div>
+    </div>
+
+    <!-- Credentials panel (appears after creation) -->
+    <div class="creds-panel" id="create-creds-panel">
+      <div class="creds-head">
+        <div class="eng-badge" id="cc-badge"></div>
+        <div class="creds-head-info">
+          <div class="c-title" id="cc-title"></div>
+          <div class="c-sub">Connection credentials</div>
+        </div>
+        <div class="creds-note">Solo aparece al crear la instancia</div>
+      </div>
+      <div class="creds-body" id="cc-body"></div>
+      <div class="creds-foot">
+        <button class="btn btn-primary" onclick="document.getElementById('create-creds-panel').classList.remove('visible')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       VIEW: LOGS
+  ══════════════════════════════════════ -->
+  <div id="view-logs" class="view">
+    <h1 class="page-title">Logs</h1>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Registro de actividad reciente</span>
+        <button class="btn btn-secondary" style="padding:6px 12px;font-size:12px" onclick="loadLogs()">↺ Refrescar</button>
+      </div>
+      <div class="terminal" id="terminal">
+        <span class="t-cursor"></span>
+      </div>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<!-- Credentials modal (for existing instances) -->
+<div class="modal-overlay" id="creds-modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div class="eng-badge" id="m-badge"></div>
+      <div>
+        <div class="modal-title" id="m-title"></div>
+        <div style="font-size:12px;color:var(--muted)">Connection credentials</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="creds-body" id="m-body"></div>
+    <div class="creds-foot"><button class="btn btn-primary" onclick="closeModal()">Cerrar</button></div>
+  </div>
+</div>
+
+<!-- Confirm dialog -->
+<div class="confirm-overlay" id="confirm-overlay">
+  <div class="confirm-box">
+    <h3 id="confirm-title">¿Confirmar acción?</h3>
+    <p id="confirm-desc"></p>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" onclick="closeConfirm()">Cancelar</button>
+      <button class="btn btn-danger" id="confirm-ok">Eliminar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  VIEW ROUTING
+// ═══════════════════════════════════════════════
+function switchView(id, navEl) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + id).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (navEl) navEl.classList.add('active');
+  if (id === 'instances') loadInstances();
+  if (id === 'logs') loadLogs();
+}
+
+// ═══════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════
+function toast(msg, type = '') {
+  const div = document.createElement('div');
+  div.className = 'toast ' + type;
+  div.textContent = msg;
+  document.getElementById('toasts').appendChild(div);
+  setTimeout(() => div.remove(), 3500);
+}
+
+// ═══════════════════════════════════════════════
+//  CONFIRM DIALOG
+// ═══════════════════════════════════════════════
+let confirmResolve = null;
+function confirm2(title, desc) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-desc').textContent = desc;
+  document.getElementById('confirm-overlay').classList.add('open');
+  return new Promise(res => { confirmResolve = res; });
+}
+function closeConfirm(result = false) {
+  document.getElementById('confirm-overlay').classList.remove('open');
+  if (confirmResolve) { confirmResolve(result); confirmResolve = null; }
+}
+document.getElementById('confirm-ok').onclick = () => closeConfirm(true);
+
+// ═══════════════════════════════════════════════
+//  CREDENTIALS MODAL
+// ═══════════════════════════════════════════════
+function openModal() { document.getElementById('creds-modal').classList.add('open'); }
+function closeModal() { document.getElementById('creds-modal').classList.remove('open'); }
+document.getElementById('creds-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('creds-modal')) closeModal();
+});
+
+function renderCredsRows(inst) {
+  const jdbcPrefix = inst.engine === 'mariadb' ? 'jdbc:mariadb' : 'jdbc:postgresql';
+  const jdbc = `${jdbcPrefix}://${inst.ip}:${inst.port}/${inst.dbName}`;
+  const rows = [
+    ['Host', inst.ip],
+    ['Port', inst.port],
+    ['Database', inst.dbName],
+    ['Username', inst.dbUser],
+    ['Password', inst.dbPass],
+    ['JDBC', jdbc],
+  ];
+  return rows.map(([label, value]) => `
+    <div class="cred-row">
+      <span class="cred-label">${label}</span>
+      <span class="cred-value">${value}</span>
+      <button class="copy-btn" onclick="cp(this,'${value.replace(/'/g,"\\'")}')">Copy</button>
+    </div>`).join('');
+}
+
+function showCredsModal(inst) {
+  const isM = inst.engine === 'mariadb';
+  document.getElementById('m-badge').className = 'eng-badge ' + (isM ? 'badge-m' : 'badge-p');
+  document.getElementById('m-badge').textContent = isM ? 'M' : 'P';
+  document.getElementById('m-title').textContent = inst.name;
+  document.getElementById('m-body').innerHTML = renderCredsRows(inst);
+  openModal();
+}
+
+function cp(btn, val) {
+  navigator.clipboard.writeText(val).catch(() => {});
+  btn.textContent = '✓'; btn.classList.add('done');
+  setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 2000);
+}
+
+// ═══════════════════════════════════════════════
+//  INSTANCES
+// ═══════════════════════════════════════════════
+function statePill(state) {
+  if (state === 'running')  return `<span class="pill pill-run"><span class="pill-dot"></span>Running</span>`;
+  if (state === 'poweroff') return `<span class="pill pill-stop"><span class="pill-dot"></span>Stopped</span>`;
+  return `<span class="pill pill-unk"><span class="pill-dot"></span>${state}</span>`;
+}
+
+function engineLabel(e) { return e === 'mariadb' ? 'MariaDB' : 'PostgreSQL'; }
+
+async function loadInstances() {
+  try {
+    const res = await fetch('/api/dbaas/instances');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const insts = Array.isArray(data) ? data : [];
+
+    // Update stats
+    const running = insts.filter(i => i.state === 'running');
+    const stopped = insts.filter(i => i.state === 'poweroff');
+    document.getElementById('stat-total').textContent = insts.length;
+    document.getElementById('stat-running').textContent = running.length;
+    document.getElementById('stat-stopped').textContent = stopped.length;
+
+    const runEngines = [...new Set(running.map(i => engineLabel(i.engine)))];
+    document.getElementById('stat-running-sub').textContent = runEngines.join(' · ');
+
+    const body = document.getElementById('instances-body');
+    if (insts.length === 0) {
+      body.innerHTML = '<div class="table-empty">Sin instancias — crea una nueva desde "Crear Instancia"</div>';
+      return;
+    }
+
+    body.innerHTML = insts.map(inst => {
+      const isM = inst.engine === 'mariadb';
+      const isRunning = inst.state === 'running';
+      const stopStart = isRunning
+        ? `<button class="icon-btn" title="Apagar" onclick="doStop('${inst.name}')">⏹</button>`
+        : `<button class="icon-btn" title="Encender" onclick="doStart('${inst.name}')">▶</button>`;
+
+      return `<div class="table-row">
+        <div class="inst-cell">
+          <div class="eng-badge ${isM ? 'badge-m' : 'badge-p'}">${isM ? 'M' : 'P'}</div>
+          <div>
+            <div class="inst-name">${inst.name}</div>
+            <div class="inst-id">${inst.vmName}</div>
+          </div>
+        </div>
+        <div>${statePill(inst.state)}</div>
+        <div style="font-weight:600;font-size:13px">${engineLabel(inst.engine)}</div>
+        <div class="conn">${inst.ip}<br><span class="port">:${inst.port}</span></div>
+        <div class="actions">
+          <button class="icon-btn" title="Ver credenciales" onclick='showCredsModal(${JSON.stringify(inst)})'>🔑</button>
+          ${stopStart}
+          <button class="icon-btn danger" title="Eliminar" onclick="doDelete('${inst.name}')">🗑</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    document.getElementById('instances-body').innerHTML =
+      '<div class="table-empty" style="color:#c73838">Error cargando instancias: ' + e.message + '</div>';
+  }
+}
+
+async function doStop(name) {
+  try {
+    const res = await fetch('/api/dbaas/instances/' + name + '/stop', { method: 'POST' });
+    const d = await res.json();
+    if (res.ok) { toast('VM apagada', 'ok'); loadInstances(); }
+    else toast('Error: ' + d.message, 'err');
+  } catch (e) { toast('Error de red', 'err'); }
+}
+
+async function doStart(name) {
+  try {
+    const res = await fetch('/api/dbaas/instances/' + name + '/start', { method: 'POST' });
+    const d = await res.json();
+    if (res.ok) { toast('VM encendida', 'ok'); setTimeout(loadInstances, 2000); }
+    else toast('Error: ' + d.message, 'err');
+  } catch (e) { toast('Error de red', 'err'); }
+}
+
+async function doDelete(name) {
+  const ok = await confirm2(
+    'Eliminar instancia',
+    `¿Destruir "${name}"? Se apagará la VM y se eliminarán todos sus datos permanentemente.`
+  );
+  if (!ok) return;
+  try {
+    const res = await fetch('/api/dbaas/instances/' + name, { method: 'DELETE' });
+    const d = await res.json();
+    if (res.ok) { toast('Instancia eliminada', 'ok'); loadInstances(); }
+    else toast('Error: ' + d.message, 'err');
+  } catch (e) { toast('Error de red', 'err'); }
+}
+
+// ═══════════════════════════════════════════════
+//  CREATE
+// ═══════════════════════════════════════════════
+let selectedEngine = 'mariadb';
+
+function selectEngine(eng) {
+  selectedEngine = eng;
+  document.getElementById('eng-mariadb').classList.toggle('selected', eng === 'mariadb');
+  document.getElementById('eng-postgresql').classList.toggle('selected', eng === 'postgresql');
+}
+
+function onSQLFile(input) {
+  const dz = document.getElementById('dropzone');
+  const label = document.getElementById('dropzone-label');
+  if (input.files[0]) {
+    label.textContent = input.files[0].name;
+    dz.classList.add('has-file');
+  } else {
+    label.textContent = 'Seleccionar .sql';
+    dz.classList.remove('has-file');
+  }
+}
+
+async function submitCreate() {
+  const dbName = document.getElementById('f-dbname').value.trim();
+  const dbUser = document.getElementById('f-dbuser').value.trim();
+
+  if (!dbName || !dbUser) { toast('Completa nombre e usuario', 'err'); return; }
+  if (!/^[a-zA-Z0-9_]+$/.test(dbName)) { toast('Nombre: solo letras, números y guión_bajo', 'err'); return; }
+  if (!/^[a-zA-Z0-9_]+$/.test(dbUser)) { toast('Usuario: solo letras, números y guión_bajo', 'err'); return; }
+
+  const fd = new FormData();
+  fd.append('dbName', dbName);
+  fd.append('dbUser', dbUser);
+  fd.append('engine', selectedEngine);
+  const sqlFile = document.getElementById('f-sql').files[0];
+  if (sqlFile) fd.append('sqlFile', sqlFile);
+
+  const btn = document.getElementById('btn-create');
+  const progressWrap = document.getElementById('progress-wrap');
+  const fill = document.getElementById('progress-fill');
+  const label = document.getElementById('progress-label');
+  const credsPanel = document.getElementById('create-creds-panel');
+
+  btn.disabled = true;
+  btn.textContent = 'Aprovisionando...';
+  progressWrap.style.display = 'block';
+  fill.style.width = '0%';
+  label.textContent = 'Iniciando...';
+  credsPanel.classList.remove('visible');
+
+  try {
+    const res = await fetch('/api/dbaas/provision', { method: 'POST', body: fd });
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop();
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        try {
+          const evt = JSON.parse(line.slice(6));
+          if (evt.progress === -1) {
+            fill.style.background = '#c73838';
+            fill.style.width = '100%';
+            label.textContent = '✗ ' + evt.message;
+            toast('Error: ' + evt.message, 'err');
+          } else {
+            fill.style.width = evt.progress + '%';
+            label.textContent = evt.progress + '% — ' + evt.message;
+          }
+          if (evt.done) {
+            fill.style.background = '#22c073';
+            label.textContent = '✓ Base de datos lista';
+            showCreateCreds(evt);
+            resetCreateForm();
+            toast('Instancia creada correctamente', 'ok');
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (e) {
+    label.textContent = '✗ Error de red: ' + e.message;
+    toast('Error de red', 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Crear instancia';
+  }
+}
+
+function showCreateCreds(creds) {
+  const isM = creds.engine === 'mariadb';
+  const badge = document.getElementById('cc-badge');
+  badge.className = 'eng-badge ' + (isM ? 'badge-m' : 'badge-p');
+  badge.textContent = isM ? 'M' : 'P';
+  document.getElementById('cc-title').textContent = creds.name;
+  document.getElementById('cc-body').innerHTML = renderCredsRows(creds);
+  document.getElementById('create-creds-panel').classList.add('visible');
+  document.getElementById('create-creds-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function resetCreateForm() {
+  document.getElementById('f-dbname').value = '';
+  document.getElementById('f-dbuser').value = '';
+  document.getElementById('f-sql').value = '';
+  document.getElementById('dropzone-label').textContent = 'Seleccionar .sql';
+  document.getElementById('dropzone').classList.remove('has-file');
+}
+
+// ═══════════════════════════════════════════════
+//  LOGS
+// ═══════════════════════════════════════════════
+async function loadLogs() {
+  const terminal = document.getElementById('terminal');
+  try {
+    const res = await fetch('/api/dbaas/activity');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const logs = await res.json();
+    if (!logs || logs.length === 0) {
+      terminal.innerHTML = '<span class="t-ts">system</span><span class="t-msg"> — sin actividad registrada</span><br><span class="t-cursor"></span>';
+      return;
+    }
+    terminal.innerHTML = logs.slice().reverse().map(line => {
+      // Parse "[2026-05-22 10:05:00] message" format
+      const m = line.match(/^\[([^\]]+)\]\s*(.*)/);
+      if (m) {
+        return `<div><span class="t-ts">[${m[1]}]</span> <span class="t-msg">${m[2]}</span></div>`;
+      }
+      return `<div><span class="t-msg">${line}</span></div>`;
+    }).join('') + '<div><span class="t-cursor"></span></div>';
+    terminal.scrollTop = terminal.scrollHeight;
+  } catch (e) {
+    terminal.innerHTML = `<span style="color:#c73838">Error cargando logs: ${e.message}</span>`;
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  INIT & AUTO-REFRESH
+// ═══════════════════════════════════════════════
+loadInstances();
+setInterval(loadInstances, 30000);
+setInterval(() => {
+  if (document.getElementById('view-logs').classList.contains('active')) loadLogs();
+}, 15000);
+</script>
+</body>
+</html>

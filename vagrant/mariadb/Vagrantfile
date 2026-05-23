@@ -1,0 +1,112 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Plantilla MariaDB — DBaaS Local
+# Nota Parcial 3 — Computación en la Nube 2026-1
+#
+# Uso:
+#   vagrant up     → levanta, instala MariaDB y convierte disco a MULTIATTACH
+#   vagrant halt   → apaga sin borrar
+#   vagrant destroy → elimina la VM (NO el disco convertido)
+
+NETWORK_PREFIX = "192.168.10"
+TEMPLATE_IP    = "#{NETWORK_PREFIX}.31"
+VM_NAME        = "plantilla_mariadb"
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "debian/bookworm64"
+  config.ssh.insert_key = false
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+  config.vbguest.auto_update = false if Vagrant.has_plugin?("vagrant-vbguest")
+
+  config.vm.hostname = "plantilla-mariadb"
+  config.vm.network "private_network", ip: TEMPLATE_IP, adapter: 2
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.name         = VM_NAME
+    vb.memory       = "512"
+    vb.cpus         = 1
+    vb.linked_clone = false
+    vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]
+    vb.customize ["modifyvm", :id, "--ioapic", "on"]
+  end
+
+  config.vm.provision "shell", name: "mariadb-setup", inline: <<~SHELL
+    set -euo pipefail
+    export DEBIAN_FRONTEND=noninteractive
+
+    echo ">>> [mariadb] Actualizando repositorios..."
+    apt-get update -qq
+
+    echo ">>> [mariadb] Instalando MariaDB y SSH..."
+    apt-get install -y mariadb-server openssh-server curl
+
+    echo ">>> [mariadb] Permitiendo conexiones remotas..."
+    if grep -q "^bind-address" /etc/mysql/mariadb.conf.d/50-server.cnf 2>/dev/null; then
+      sed -i 's/^bind-address.*/bind-address = 0.0.0.0/' /etc/mysql/mariadb.conf.d/50-server.cnf
+    elif grep -q "^bind-address" /etc/mysql/my.cnf 2>/dev/null; then
+      sed -i 's/^bind-address.*/bind-address = 0.0.0.0/' /etc/mysql/my.cnf
+    else
+      echo "[mysqld]" >> /etc/mysql/conf.d/remote.cnf
+      echo "bind-address = 0.0.0.0" >> /etc/mysql/conf.d/remote.cnf
+    fi
+
+    echo ">>> [mariadb] Habilitando root remoto..."
+    mysql -u root -e "GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' IDENTIFIED BY '' WITH GRANT OPTION; FLUSH PRIVILEGES;" 2>/dev/null || true
+
+    systemctl enable mariadb
+    systemctl restart mariadb
+
+    echo ">>> [mariadb] Configurando SSH..."
+    sed -i 's/#PermitRootLogin.*/PermitRootLogin yes/'                 /etc/ssh/sshd_config
+    sed -i 's/PermitRootLogin prohibit-password/PermitRootLogin yes/'  /etc/ssh/sshd_config
+    sed -i 's/#PubkeyAuthentication.*/PubkeyAuthentication yes/'       /etc/ssh/sshd_config
+    sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+
+    mkdir -p /root/.ssh
+    if [ -f /home/vagrant/.ssh/authorized_keys ]; then
+      cp /home/vagrant/.ssh/authorized_keys /root/.ssh/authorized_keys
+    else
+      curl -fsSL https://raw.githubusercontent.com/hashicorp/vagrant/main/keys/vagrant.pub \
+        > /root/.ssh/authorized_keys
+    fi
+    chmod 700 /root/.ssh
+    chmod 600 /root/.ssh/authorized_keys
+
+    systemctl enable ssh
+    systemctl restart ssh
+
+    echo ">>> [mariadb] Plantilla lista. IP: #{TEMPLATE_IP}"
+  SHELL
+
+  # Convierte el disco a MULTIATTACH después del aprovisionamiento.
+  config.trigger.after :up do |trigger|
+    trigger.info = "Convirtiendo disco de #{VM_NAME} a MULTIATTACH..."
+    trigger.run = {
+      inline: "bash -c '
+        VM_NAME=\"#{VM_NAME}\"
+        DISK_UUID=$(VBoxManage showvminfo \"$VM_NAME\" --machinereadable \
+          | grep \"ImageUUID-0-0\" | head -1 | cut -d\"=\" -f2 | tr -d \"\\\"\")
+
+        if [ -z \"$DISK_UUID\" ]; then
+          echo \"ERROR: No se encontró disco en $VM_NAME\"; exit 1
+        fi
+
+        PARENT=$(VBoxManage showmediuminfo \"$DISK_UUID\" | grep \"Parent UUID:\" | awk \"{print \\$3}\")
+        [ \"$PARENT\" != \"base\" ] && { echo \"Disco ya es diferenciación.\"; exit 0; }
+
+        TYPE=$(VBoxManage showmediuminfo \"$DISK_UUID\" | grep \"^Type:\" | awk \"{print \\$2}\")
+        [ \"$TYPE\" = \"multiattach\" ] && { echo \"Disco ya es MULTIATTACH.\"; exit 0; }
+
+        echo \"Convirtiendo $DISK_UUID a MULTIATTACH...\"
+        VBoxManage controlvm \"$VM_NAME\" poweroff 2>/dev/null || true
+        sleep 5
+        VBoxManage storageattach \"$VM_NAME\" --storagectl \"SATA Controller\" --port 0 --device 0 --medium none
+        VBoxManage modifymedium disk \"$DISK_UUID\" --type multiattach
+        VBoxManage storageattach \"$VM_NAME\" --storagectl \"SATA Controller\" --port 0 --device 0 --type hdd --medium \"$DISK_UUID\"
+        VBoxManage startvm \"$VM_NAME\" --type headless
+        echo \"MULTIATTACH configurado en $VM_NAME\"
+      '"
+    }
+  end
+end
